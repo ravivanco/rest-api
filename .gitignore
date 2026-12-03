@@ -34,3 +34,8 @@ desktop.ini
 *.tmp
 *.temp
 uploads/
+# Configuracion local de cada PC (agregado por nuevo-proyecto.ps1)
+.mcp.json
+.codex/
+.claude/settings.local.json
+*.code-workspace
