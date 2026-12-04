@@ -175,8 +175,8 @@ export const adherenceRepository = {
        WHERE  pn.id_perfil         = $1
          AND  pn.estado            = 'activo'
          AND  pn.modulo_habilitado = TRUE
-         AND  ps.fecha_inicio_semana <= CURRENT_DATE
-         AND  ps.fecha_fin_semana   >= CURRENT_DATE
+         AND  ps.fecha_inicio_semana <= (NOW() AT TIME ZONE 'America/Guayaquil')::date
+         AND  ps.fecha_fin_semana   >= (NOW() AT TIME ZONE 'America/Guayaquil')::date
        LIMIT  1`,
       [perfilId],
     );
@@ -201,7 +201,7 @@ export const adherenceRepository = {
        JOIN   perfiles_paciente     pp ON pp.id_perfil = pn.id_perfil
        WHERE  pn.estado            = 'activo'
          AND  pn.modulo_habilitado = TRUE
-         AND  ps.fecha_fin_semana  < CURRENT_DATE`,
+         AND  ps.fecha_fin_semana  < (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
     );
     return result.rows;
   },

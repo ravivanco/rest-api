@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { nutritionPlansRepository } from '../repository/nutrition-plans.repository';
 import { patientProfileRepository } from '../../patient-profile/repository/patient-profile.repository';
 import { clinicalEvaluationsRepository } from '../../clinical-evaluations/repository/clinical-evaluations.repository';
@@ -215,7 +216,7 @@ export const nutritionPlansService = {
     });
 
     // Calcular semana actual del plan
-    const hoy = new Date().toISOString().split('T')[0];
+    const hoy = hoyEcuador();
     const semanaActual = resultado.semanas.find(s =>
       s.semana.fecha_inicio_semana <= hoy && s.semana.fecha_fin_semana >= hoy
     );

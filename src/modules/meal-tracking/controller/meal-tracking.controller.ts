@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { Request, Response, NextFunction } from 'express';
 import { mealTrackingService } from '../service/meal-tracking.service';
 import { ok } from '@utils/response';
@@ -28,7 +29,7 @@ export const mealTrackingController = {
   async getPatientHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const perfilId = parseInt(String(req.params.id), 10);
-      const fecha    = req.query.fecha as string ?? new Date().toISOString().split('T')[0];
+      const fecha    = req.query.fecha as string ?? hoyEcuador();
       const result   = await mealTrackingService.getPatientMealHistory(perfilId, fecha);
       ok(res, result);
     } catch (error) { next(error); }

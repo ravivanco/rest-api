@@ -124,7 +124,7 @@ export const nutritionPlansRepository = {
        WHERE  id_perfil        = $1
          AND  estado           = 'activo'
          AND  modulo_habilitado = TRUE
-         AND  (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE)
+         AND  (fecha_fin IS NULL OR fecha_fin >= (NOW() AT TIME ZONE 'America/Guayaquil')::date)
        ORDER  BY fecha_activacion DESC
        LIMIT  1`,
       [perfilId],

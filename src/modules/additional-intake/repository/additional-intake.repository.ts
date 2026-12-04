@@ -51,7 +51,7 @@ export const additionalIntakeRepository = {
           imagen_url, calorias_estimadas, confirmado, calorias_sumadas,
           porcion_g, proteinas_g, carbohidratos_g, grasas_g,
           confianza_pct, fuente_estimacion, mensaje, alimentos_detectados)
-       VALUES ($1, CURRENT_DATE, $2, $3, $4, $5, FALSE, FALSE, $6, $7, $8, $9, $10, $11, $12, $13)
+       VALUES ($1, (NOW() AT TIME ZONE 'America/Guayaquil')::date, $2, $3, $4, $5, FALSE, FALSE, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING *`,
       [
         data.id_perfil,

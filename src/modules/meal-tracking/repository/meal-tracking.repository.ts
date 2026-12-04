@@ -33,12 +33,12 @@ export const mealTrackingRepository = {
     const result = await pool.query<SeguimientoComidaRow>(
       `INSERT INTO seguimiento_comidas
          (id_menu_diario, id_perfil, fecha_registro, realizado, hora_registro)
-       VALUES ($1, $2, CURRENT_DATE, $3, $4)
+       VALUES ($1, $2, (NOW() AT TIME ZONE 'America/Guayaquil')::date, $3, $4)
        ON CONFLICT (id_menu_diario, id_perfil)
        DO UPDATE SET
          realizado      = EXCLUDED.realizado,
          hora_registro  = EXCLUDED.hora_registro,
-         fecha_registro = CURRENT_DATE,
+         fecha_registro = (NOW() AT TIME ZONE 'America/Guayaquil')::date,
          updated_at     = NOW()
        RETURNING *`,
       [
@@ -109,7 +109,7 @@ export const mealTrackingRepository = {
        WHERE  pn.id_perfil   = $1
          AND  pn.estado       = 'activo'
          AND  pn.modulo_habilitado = TRUE
-         AND  dp.fecha        = CURRENT_DATE
+         AND  dp.fecha        = (NOW() AT TIME ZONE 'America/Guayaquil')::date
        ORDER BY tc.orden ASC`,
       [perfilId],
     );
@@ -195,7 +195,7 @@ export const mealTrackingRepository = {
        JOIN   menus_diarios       md ON md.id_menu_diario = sc.id_menu_diario
        WHERE  sc.id_perfil      = $1
          AND  sc.realizado      = TRUE
-         AND  sc.fecha_registro = CURRENT_DATE`,
+         AND  sc.fecha_registro = (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
       [perfilId],
     );
     return parseInt(result.rows[0].total);

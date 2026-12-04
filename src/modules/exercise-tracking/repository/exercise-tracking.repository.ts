@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { pool } from '@database/pool';
 
 export interface SeguimientoEjercicioRow {
@@ -31,12 +32,12 @@ export const exerciseTrackingRepository = {
     const result = await pool.query<SeguimientoEjercicioRow>(
       `INSERT INTO seguimiento_ejercicios
          (id_ejercicio_diario, id_perfil, fecha_registro, completado, hora_registro)
-       VALUES ($1, $2, CURRENT_DATE, $3, $4)
+       VALUES ($1, $2, (NOW() AT TIME ZONE 'America/Guayaquil')::date, $3, $4)
        ON CONFLICT (id_ejercicio_diario, id_perfil)
        DO UPDATE SET
          completado     = EXCLUDED.completado,
          hora_registro  = EXCLUDED.hora_registro,
-         fecha_registro = CURRENT_DATE,
+         fecha_registro = (NOW() AT TIME ZONE 'America/Guayaquil')::date,
          updated_at     = NOW()
        RETURNING *`,
       [
@@ -54,7 +55,7 @@ export const exerciseTrackingRepository = {
    * Obtiene los ejercicios de un día específico del paciente con su estado.
    */
   async findTodayByPerfil(perfilId: number, fecha?: string): Promise<SeguimientoEjercicioRow[]> {
-    const targetDate = fecha || new Date().toISOString().split('T')[0];
+    const targetDate = fecha || hoyEcuador();
     const result = await pool.query<SeguimientoEjercicioRow>(
       `SELECT ed.id_ejercicio_diario,
               ed.id_ejercicio,

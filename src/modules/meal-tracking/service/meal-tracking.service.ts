@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { mealTrackingRepository }    from '../repository/meal-tracking.repository';
 import { calorieControlRepository }  from '../../calorie-control/repository/calorie-control.repository';
 import { nutritionPlansRepository }  from '../../nutrition-plans/repository/nutrition-plans.repository';
@@ -82,7 +83,7 @@ export const mealTrackingService = {
            WHERE  pn.id_perfil        = $1
              AND  pn.estado           = 'activo'
              AND  pn.modulo_habilitado = TRUE
-             AND  dp.fecha            = CURRENT_DATE`,
+             AND  dp.fecha            = (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
           [perfilId],
         );
         if (planData.rows[0]) {
@@ -159,7 +160,7 @@ export const mealTrackingService = {
       });
     }
 
-    const hoy = new Date().toISOString().split('T')[0];
+    const hoy = hoyEcuador();
 
     // Encontrar la semana actual en base al rango de fechas
     const semanaActual = activePlan.semanas.find(s =>
