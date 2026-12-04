@@ -8,7 +8,8 @@
     "build": "tsc --project tsconfig.json && tsc-alias --project tsconfig.json",
     "start": "node dist/server.js",
     "lint": "eslint src --ext .ts --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/**/*.test.ts"
   },
   "engines": {
     "node": ">=18.0.0"

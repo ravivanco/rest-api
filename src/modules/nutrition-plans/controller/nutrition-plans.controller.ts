@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { Request, Response, NextFunction } from 'express';
 import { nutritionPlansService }           from '../service/nutrition-plans.service';
 import { ok, created }                     from '@utils/response';
@@ -183,7 +184,7 @@ export const nutritionPlansController = {
     try {
       const weekId   = parseInt(String(req.params.weekId), 10);
       const dia      = String(req.params.day);
-      const fecha    = req.query.fecha as string ?? new Date().toISOString().split('T')[0];
+      const fecha    = req.query.fecha as string ?? hoyEcuador();
       const data     = req.body as CreateMenuDto;
       const result   = await nutritionPlansService.createMenu(weekId, dia, fecha, data);
       created(res, result, 'Menú asignado al día del plan');
@@ -199,7 +200,7 @@ export const nutritionPlansController = {
     try {
       const weekId = parseInt(String(req.params.weekId), 10);
       const dia    = String(req.params.day);
-      const fecha  = req.query.fecha as string ?? new Date().toISOString().split('T')[0];
+      const fecha  = req.query.fecha as string ?? hoyEcuador();
       const data   = req.body as CreateDailyExerciseDto;
       const result = await nutritionPlansService.createDailyExercise(weekId, dia, fecha, data);
       created(res, result, 'Ejercicio asignado al día del plan');

@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { calorieControlRepository, ControlCaloricoRow } from '../repository/calorie-control.repository';
 import { pool }                     from '@database/pool';
 import { mealTrackingRepository }   from '../../meal-tracking/repository/meal-tracking.repository';
@@ -10,11 +11,10 @@ export const calorieControlService = {
    * Contiene el balance total, comidas del plan y consumos adicionales registrados.
    */
   async getDashboardData(perfilId: number, targetDateStr?: string) {
-    // 1. Obtener la fecha de consulta (usar fecha del servidor de BD por defecto)
+    // 1. Obtener la fecha de consulta (por defecto, hoy en Ecuador)
     let fecha = targetDateStr;
     if (!fecha) {
-      const dbDateResult = await pool.query<{ hoy: string }>('SELECT CURRENT_DATE::text as hoy');
-      fecha = dbDateResult.rows[0].hoy;
+      fecha = hoyEcuador();
     }
 
     // 2. Buscar el control de esa fecha
@@ -187,7 +187,7 @@ export const calorieControlService = {
          WHERE  pn.id_perfil        = $1
            AND  pn.estado           = 'activo'
            AND  pn.modulo_habilitado = TRUE
-           AND  dp.fecha            = CURRENT_DATE`,
+           AND  dp.fecha            = (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
         [perfilId],
       );
 
@@ -204,8 +204,7 @@ export const calorieControlService = {
 
         if (evalResult.rows[0]) {
           const caloriasObjetivo = evalResult.rows[0].calorias_diarias_calculadas ?? 2000;
-          const dbDateResult = await pool.query<{ hoy: string }>('SELECT CURRENT_DATE::text as hoy');
-          const hoy = dbDateResult.rows[0].hoy;
+          const hoy = hoyEcuador();
 
           const totalAdicionalDia = await additionalIntakeRepository.getConfirmedCaloriesByDate(perfilId, hoy);
           const caloriasPlan = 0;
@@ -375,7 +374,7 @@ export const calorieControlService = {
               calorias_totales_consumidas, calorias_restantes
        FROM   control_calorico
        WHERE  id_perfil = $1
-         AND  fecha >= CURRENT_DATE - INTERVAL '7 days'
+         AND  fecha >= (NOW() AT TIME ZONE 'America/Guayaquil')::date - INTERVAL '7 days'
        ORDER  BY fecha ASC`,
       [perfilId],
     );

@@ -161,7 +161,7 @@ export const dashboardRepository = {
     const balanceResult = await pool.query(
       `SELECT calorias_objetivo, calorias_totales_consumidas, calorias_restantes
        FROM   control_calorico
-       WHERE  id_perfil = $1 AND fecha = CURRENT_DATE`,
+       WHERE  id_perfil = $1 AND fecha = (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
       [perfilId],
     );
 
@@ -201,7 +201,7 @@ export const dashboardRepository = {
     const pesoResult = await pool.query(
       `SELECT fecha, peso_kg FROM registros_peso
        WHERE id_perfil = $1
-         AND fecha >= CURRENT_DATE - INTERVAL '${days} days'
+         AND fecha >= (NOW() AT TIME ZONE 'America/Guayaquil')::date - INTERVAL '${days} days'
        ORDER BY fecha ASC`,
       [perfilId],
     );
@@ -210,7 +210,7 @@ export const dashboardRepository = {
       `SELECT fecha, calorias_objetivo, calorias_totales_consumidas, calorias_restantes
        FROM   control_calorico
        WHERE  id_perfil = $1
-         AND  fecha >= CURRENT_DATE - INTERVAL '${days} days'
+         AND  fecha >= (NOW() AT TIME ZONE 'America/Guayaquil')::date - INTERVAL '${days} days'
        ORDER  BY fecha ASC`,
       [perfilId],
     );

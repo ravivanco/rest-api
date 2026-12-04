@@ -1,3 +1,4 @@
+import { ayerEcuador } from '@utils/fecha-ecuador';
 import { alertsRepository } from '../repository/alerts.repository';
 import { pool } from '@database/pool';
 import { NotFoundError } from '@errors/AppError';
@@ -16,11 +17,7 @@ const severityFromRange = (
   return null;
 };
 
-const getYesterdayDate = (): string => {
-  const date = new Date();
-  date.setDate(date.getDate() - 1);
-  return date.toISOString().split('T')[0];
-};
+const getYesterdayDate = (): string => ayerEcuador();
 
 export const alertsService = {
 

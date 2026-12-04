@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { clinicalEvaluationsRepository } from '../repository/clinical-evaluations.repository';
 import { patientProfileRepository }      from '../../patient-profile/repository/patient-profile.repository';
 import { NutritionCalculatorService }    from './nutrition-calculator.service';
@@ -100,7 +101,7 @@ export const clinicalEvaluationsService = {
     const evaluacion = await clinicalEvaluationsRepository.create({
       id_perfil:                       data.id_perfil,
       id_nutricionista:                nutricionistaId,
-      fecha_evaluacion:                data.fecha_evaluacion ?? new Date().toISOString().split('T')[0],
+      fecha_evaluacion:                data.fecha_evaluacion ?? hoyEcuador(),
       peso_kg:                         data.peso_kg,
       altura_cm:                       data.altura_cm,
       porcentaje_grasa:                data.porcentaje_grasa ?? null,

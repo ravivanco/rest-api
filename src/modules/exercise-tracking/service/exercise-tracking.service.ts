@@ -1,3 +1,4 @@
+import { hoyEcuador } from '@utils/fecha-ecuador';
 import { exerciseTrackingRepository } from '../repository/exercise-tracking.repository';
 import { TrackExerciseDto }           from '../dto/exercise-tracking.dto';
 import { assertIsToday }              from '@utils/date-validator';
@@ -90,7 +91,7 @@ export const exerciseTrackingService = {
    * Obtiene los ejercicios de un día específico con su estado.
    */
   async getTodayExercises(perfilId: number, fecha?: string) {
-    const targetDate = fecha || new Date().toISOString().split('T')[0];
+    const targetDate = fecha || hoyEcuador();
 
     // 1. Obtener el id_dia_plan para esta fecha y paciente
     const diaPlanQuery = await pool.query<{ id_dia_plan: number }>(

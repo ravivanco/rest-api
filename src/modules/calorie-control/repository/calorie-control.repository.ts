@@ -29,7 +29,7 @@ export const calorieControlRepository = {
     // Intentar encontrar el registro de hoy
     const existing = await pool.query<ControlCaloricoRow>(
       `SELECT * FROM control_calorico
-       WHERE id_perfil = $1 AND fecha = CURRENT_DATE`,
+       WHERE id_perfil = $1 AND fecha = (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
       [perfilId],
     );
 
@@ -39,7 +39,7 @@ export const calorieControlRepository = {
     const result = await pool.query<ControlCaloricoRow>(
       `INSERT INTO control_calorico
          (id_perfil, id_dia_plan, fecha, calorias_objetivo)
-       VALUES ($1, $2, CURRENT_DATE, $3)
+       VALUES ($1, $2, (NOW() AT TIME ZONE 'America/Guayaquil')::date, $3)
        RETURNING *`,
       [perfilId, diaPlanId, caloriasObjetivo],
     );
@@ -85,7 +85,7 @@ export const calorieControlRepository = {
       `UPDATE control_calorico
        SET calorias_consumidas_plan = $2,
            updated_at               = NOW()
-       WHERE id_perfil = $1 AND fecha = CURRENT_DATE
+       WHERE id_perfil = $1 AND fecha = (NOW() AT TIME ZONE 'America/Guayaquil')::date
        RETURNING *`,
       [perfilId, nuevasCaloriasConsumidasPlan],
     );
@@ -105,7 +105,7 @@ export const calorieControlRepository = {
       `UPDATE control_calorico
        SET calorias_consumidas_adicional = $2,
            updated_at                    = NOW()
-       WHERE id_perfil = $1 AND fecha = CURRENT_DATE
+       WHERE id_perfil = $1 AND fecha = (NOW() AT TIME ZONE 'America/Guayaquil')::date
        RETURNING *`,
       [perfilId, nuevasCaloriasAdicionales],
     );
@@ -119,7 +119,7 @@ export const calorieControlRepository = {
   async findToday(perfilId: number): Promise<ControlCaloricoRow | null> {
     const result = await pool.query<ControlCaloricoRow>(
       `SELECT * FROM control_calorico
-       WHERE id_perfil = $1 AND fecha = CURRENT_DATE`,
+       WHERE id_perfil = $1 AND fecha = (NOW() AT TIME ZONE 'America/Guayaquil')::date`,
       [perfilId],
     );
     return result.rows[0] ?? null;

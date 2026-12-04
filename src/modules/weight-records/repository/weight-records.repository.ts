@@ -17,7 +17,7 @@ export const weightRecordsRepository = {
   async create(perfilId: number, pesoKg: number): Promise<RegistroPesoRow> {
     const result = await pool.query<RegistroPesoRow>(
       `INSERT INTO registros_peso (id_perfil, fecha, peso_kg)
-       VALUES ($1, CURRENT_DATE, $2)
+       VALUES ($1, (NOW() AT TIME ZONE 'America/Guayaquil')::date, $2)
        RETURNING *`,
       [perfilId, pesoKg],
     );
@@ -32,7 +32,7 @@ export const weightRecordsRepository = {
     const result = await pool.query<{ exists: boolean }>(
       `SELECT EXISTS(
          SELECT 1 FROM registros_peso
-         WHERE id_perfil = $1 AND fecha = CURRENT_DATE
+         WHERE id_perfil = $1 AND fecha = (NOW() AT TIME ZONE 'America/Guayaquil')::date
        ) as exists`,
       [perfilId],
     );
@@ -76,7 +76,7 @@ export const weightRecordsRepository = {
     const result = await pool.query<RegistroPesoRow>(
       `SELECT * FROM registros_peso
        WHERE  id_perfil = $1
-         AND  fecha < CURRENT_DATE
+         AND  fecha < (NOW() AT TIME ZONE 'America/Guayaquil')::date
        ORDER  BY fecha DESC
        LIMIT  1`,
       [perfilId],
@@ -107,7 +107,7 @@ export const weightRecordsRepository = {
     const result = await pool.query<RegistroPesoRow>(
       `SELECT * FROM registros_peso
        WHERE  id_perfil = $1
-         AND  fecha >= CURRENT_DATE - INTERVAL '${days} days'
+         AND  fecha >= (NOW() AT TIME ZONE 'America/Guayaquil')::date - INTERVAL '${days} days'
        ORDER  BY fecha ASC`,
       [perfilId],
     );

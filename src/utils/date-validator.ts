@@ -1,11 +1,11 @@
+import { hoyEcuador } from './fecha-ecuador';
 import { BusinessRuleError } from '@errors/AppError';
 
 /**
- * Retorna la fecha actual del servidor en formato YYYY-MM-DD.
- * SIEMPRE usa la fecha del servidor — nunca confiar en la fecha del cliente.
+ * Retorna la fecha actual (hora de Ecuador) en formato YYYY-MM-DD.
+ * SIEMPRE la calcula el servidor — nunca confiar en la fecha del cliente.
  */
-export const getTodayServer = (): string =>
-  new Date().toISOString().split('T')[0];
+export const getTodayServer = (): string => hoyEcuador();
 
 /**
  * Valida que una fecha sea la fecha actual del servidor.
