@@ -100,7 +100,7 @@ export const errorHandler = (
     return;
   }
 
-  if (isPgError(err) && (err.code === '23514' || err.code === '22P02')) {
+  if (isPgError(err) && ['23514', '22P02', '22007', '22008'].includes(err.code ?? '')) {
     res.status(400).json({
       success: false,
       error: {

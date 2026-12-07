@@ -1,3 +1,4 @@
+import type { Pool, PoolClient } from 'pg';
 import { pool } from '@database/pool';
 
 export interface ConsumoAdicionalRow {
@@ -89,8 +90,8 @@ export const additionalIntakeRepository = {
    * Confirma un consumo adicional y marca que sus calorías serán sumadas.
    * Actualiza también las calorías estimadas si se ajustaron.
    */
-  async confirm(id: number, caloriasEstimadas: number): Promise<ConsumoAdicionalRow> {
-    const result = await pool.query<ConsumoAdicionalRow>(
+  async confirm(id: number, caloriasEstimadas: number, db: Pool | PoolClient = pool): Promise<ConsumoAdicionalRow> {
+    const result = await db.query<ConsumoAdicionalRow>(
       `UPDATE consumos_adicionales
        SET confirmado         = TRUE,
            calorias_estimadas = $2,
@@ -124,8 +125,8 @@ export const additionalIntakeRepository = {
   /**
    * Vincula el consumo al control calórico del día.
    */
-  async linkToControl(consumoId: number, controlId: number): Promise<void> {
-    await pool.query(
+  async linkToControl(consumoId: number, controlId: number, db: Pool | PoolClient = pool): Promise<void> {
+    await db.query(
       `UPDATE consumos_adicionales
        SET id_control = $2, updated_at = NOW()
        WHERE id_consumo_adicional = $1`,
@@ -203,8 +204,8 @@ export const additionalIntakeRepository = {
    * Calcula el total de calorías adicionales confirmadas para una fecha específica.
    * Se usa para actualizar el control calórico.
    */
-  async getConfirmedCaloriesByDate(perfilId: number, fecha: string | Date): Promise<number> {
-    const result = await pool.query<{ total: string }>(
+  async getConfirmedCaloriesByDate(perfilId: number, fecha: string | Date, db: Pool | PoolClient = pool): Promise<number> {
+    const result = await db.query<{ total: string }>(
       `SELECT COALESCE(SUM(calorias_estimadas), 0) AS total
        FROM   consumos_adicionales
        WHERE  id_perfil       = $1

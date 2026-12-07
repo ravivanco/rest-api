@@ -1,4 +1,4 @@
-import { additionalIntakeRepository } from '../repository/additional-intake.repository';
+import { additionalIntakeRepository, type ConsumoAdicionalRow } from '../repository/additional-intake.repository';
 import cloudinary from '@config/cloudinary';
 import { calorieControlRepository, ControlCaloricoRow }   from '../../calorie-control/repository/calorie-control.repository';
 import { alertsService } from '../../alerts/service/alerts.service';
@@ -10,6 +10,7 @@ import {
 } from '../dto/additional-intake.dto';
 import { NotFoundError, BusinessRuleError, ForbiddenError } from '@errors/AppError';
 import { pool } from '@database/pool';
+import { formatDate } from '@utils/format-date';
 
 export const additionalIntakeService = {
 
@@ -188,144 +189,200 @@ export const additionalIntakeService = {
    */
   async confirmIntake(consumoId: number, perfilId: number, data: ConfirmIntakeDto) {
 
-    // Verificar que el consumo existe y pertenece al paciente
-    const consumo = await additionalIntakeRepository.findById(consumoId);
-    if (!consumo) throw new NotFoundError('Consumo adicional');
-    if (consumo.id_perfil !== perfilId) throw new ForbiddenError('Este consumo no te pertenece');
+    const previo = await additionalIntakeRepository.findById(consumoId);
+    if (!previo) throw new NotFoundError('Consumo adicional');
+    if (previo.id_perfil !== perfilId) throw new ForbiddenError('Este consumo no te pertenece');
 
-    // Verificar que no esté ya confirmado
-    if (consumo.confirmado) {
-      throw new BusinessRuleError(
-        'Este consumo ya fue confirmado y sus calorías ya están sumadas al balance del día.'
-      );
-    }
+    const logConfirmError = (mensaje: string, err: unknown, fecha: string) => {
+      console.error(`[additional-intake] ${mensaje}`, {
+        id_consumo_adicional: consumoId,
+        id_perfil: perfilId,
+        fecha,
+        error: err instanceof Error ? { message: err.message, stack: err.stack } : String(err),
+      });
+    };
 
-    // 1. Confirmar el consumo con las calorías finales
-    // Si la imagen existe y está en carpeta temporal, intentamos moverla a la carpeta permanente
-    if (consumo.imagen_url) {
-      try {
-        // Extraer public_id desde la URL de Cloudinary
-        const match = consumo.imagen_url.match(/\/image\/upload\/(?:v\d+\/)?(.+)\.(jpg|jpeg|png|webp)$/i);
-        if (match && match[1]) {
-          const publicId = match[1];
-          // Si el publicId contiene '/temp/', lo movemos
-          if (publicId.includes('/temp/')) {
-            const newPublicId = publicId.replace('/temp/', '/');
-            // Renombrar en Cloudinary
-            await (cloudinary as any).uploader.rename(publicId, newPublicId, { invalidate: true });
-            // Construir nueva URL segura
-            const newUrl = (cloudinary as any).url(newPublicId, { secure: true });
-            // Actualizar la URL en la BD antes de confirmar
-            await pool.query(
-              `UPDATE consumos_adicionales SET imagen_url = $1, updated_at = NOW() WHERE id_consumo_adicional = $2`,
-              [newUrl, consumoId],
-            );
-            consumo.imagen_url = newUrl;
+    let imagenUrl: string | undefined;
+    if (!previo.confirmado && previo.imagen_url) {
+      const match = previo.imagen_url.match(/\/image\/upload\/(?:v\d+\/)?(.+)\.(jpg|jpeg|png|webp)$/i);
+      const publicId = match?.[1];
+      if (publicId?.includes('/temp/')) {
+        const destino = publicId.replace('/temp/', '/');
+        try {
+          await cloudinary.uploader.rename(publicId, destino, { invalidate: true });
+          imagenUrl = cloudinary.url(destino, { secure: true });
+        } catch (err) {
+          logConfirmError('Error moviendo imagen en Cloudinary', err, previo.fecha);
+          try {
+            // Otra petición pudo mover el mismo archivo antes de obtener el bloqueo.
+            const imagen = await cloudinary.api.resource(destino);
+            imagenUrl = imagen.secure_url;
+          } catch (lookupError) {
+            logConfirmError('Error consultando imagen final en Cloudinary', lookupError, previo.fecha);
           }
         }
-      } catch (err) {
-        // Loguear pero no bloquear la confirmación
-        // eslint-disable-next-line no-console
-        console.error('[additional-intake] Error moviendo imagen en Cloudinary:', err);
       }
     }
 
-    const consumoConfirmado = await additionalIntakeRepository.confirm(
-      consumoId,
-      data.calorias_estimadas,
-    );
+    const client = await pool.connect();
+    let consumoConfirmado: ConsumoAdicionalRow;
+    let controlActualizado: ControlCaloricoRow | null;
+    let fecha: string;
+    let nuevaConfirmacion = false;
 
-    // 2. Recalcular calorías adicionales totales para la fecha del consumo
-    const totalAdicionalDia = await additionalIntakeRepository.getConfirmedCaloriesByDate(perfilId, consumo.fecha);
-
-    // 3. Actualizar el control calórico correspondiente al día del consumo
-    let controlActualizado = null;
-    const controlResult = await pool.query<ControlCaloricoRow>(
-      `SELECT * FROM control_calorico WHERE id_perfil = $1 AND fecha = $2`,
-      [perfilId, consumo.fecha]
-    );
-    let controlDia = controlResult.rows[0] ?? null;
-
-    if (!controlDia) {
-      // Buscar el plan para la fecha del consumo
-      const planData = await pool.query<{
-        id_dia_plan:              number;
-        calorias_diarias_calculadas: number;
-      }>(
-        `SELECT dp.id_dia_plan,
-                ec.calorias_diarias_calculadas
-         FROM   planes_nutricionales  pn
-         JOIN   planes_semanales      ps ON ps.id_plan     = pn.id_plan
-         JOIN   dias_plan             dp ON dp.id_semana   = ps.id_semana
-         JOIN   evaluaciones_clinicas ec ON ec.id_evaluacion = pn.id_evaluacion
-         WHERE  pn.id_perfil        = $1
-           AND  pn.estado           = 'activo'
-           AND  pn.modulo_habilitado = TRUE
-           AND  dp.fecha            = $2`,
-        [perfilId, consumo.fecha],
+    let descartarConexion = false;
+    try {
+      await client.query('BEGIN');
+      const { rows: [fila] } = await client.query<ConsumoAdicionalRow & { fecha_dia: string }>(
+        `SELECT *, to_char(fecha, 'YYYY-MM-DD') AS fecha_dia
+         FROM consumos_adicionales WHERE id_consumo_adicional = $1 FOR UPDATE`,
+        [consumoId],
       );
-      if (planData.rows[0]) {
-        controlDia = await calorieControlRepository.findOrCreateByDate(
-          perfilId,
-          planData.rows[0].id_dia_plan,
-          planData.rows[0].calorias_diarias_calculadas ?? 2000,
-          consumo.fecha
+      if (!fila) throw new NotFoundError('Consumo adicional');
+      const { fecha_dia, ...consumo } = fila;
+      if (consumo.id_perfil !== perfilId) throw new ForbiddenError('Este consumo no te pertenece');
+
+      fecha = formatDate(fecha_dia);
+      nuevaConfirmacion = !consumo.confirmado;
+      if (nuevaConfirmacion) {
+        // Serializa también confirmaciones de consumos distintos del mismo día.
+        await client.query(
+          "SELECT pg_advisory_xact_lock($1::int, $2::date - DATE '2000-01-01')",
+          [perfilId, fecha],
         );
+
+        // shortcut: si falla la transacción tras el rename, la imagen queda en
+        // la carpeta final y la BD conserva la URL temporal hasta un reintento.
+        if (imagenUrl && consumo.imagen_url === previo.imagen_url) {
+          await client.query(
+            'UPDATE consumos_adicionales SET imagen_url = $1 WHERE id_consumo_adicional = $2',
+            [imagenUrl, consumoId],
+          );
+        }
       }
+
+      consumoConfirmado = nuevaConfirmacion
+        ? await additionalIntakeRepository.confirm(consumoId, data.calorias_estimadas, client)
+        : consumo;
+
+      const controlResult = await client.query<ControlCaloricoRow>(
+        'SELECT * FROM control_calorico WHERE id_perfil = $1 AND fecha = $2',
+        [perfilId, fecha],
+      );
+      let controlDia = controlResult.rows[0] ?? null;
+      controlActualizado = controlDia;
+
+      if (nuevaConfirmacion) {
+        const totalAdicionalDia = await additionalIntakeRepository.getConfirmedCaloriesByDate(
+          perfilId, fecha, client,
+        );
+
+        if (!controlDia) {
+          // Buscar el plan para la fecha del consumo
+          const planData = await client.query<{
+            id_dia_plan:              number;
+            calorias_diarias_calculadas: number;
+          }>(
+            `SELECT dp.id_dia_plan,
+                    ec.calorias_diarias_calculadas
+             FROM   planes_nutricionales  pn
+             JOIN   planes_semanales      ps ON ps.id_plan     = pn.id_plan
+             JOIN   dias_plan             dp ON dp.id_semana   = ps.id_semana
+             JOIN   evaluaciones_clinicas ec ON ec.id_evaluacion = pn.id_evaluacion
+             WHERE  pn.id_perfil        = $1
+               AND  pn.estado           = 'activo'
+               AND  pn.modulo_habilitado = TRUE
+               AND  dp.fecha            = $2`,
+            [perfilId, fecha],
+          );
+          if (planData.rows[0]) {
+            controlDia = await calorieControlRepository.findOrCreateByDate(
+              perfilId,
+              planData.rows[0].id_dia_plan,
+              planData.rows[0].calorias_diarias_calculadas ?? 2000,
+              fecha,
+              client,
+            );
+          }
+        }
+
+        if (controlDia) {
+          const updateResult = await client.query<ControlCaloricoRow>(
+            `UPDATE control_calorico
+             SET calorias_consumidas_adicional = $3,
+                 updated_at                    = NOW()
+             WHERE id_perfil = $1 AND fecha = $2
+             RETURNING *`,
+            [perfilId, fecha, totalAdicionalDia]
+          );
+          controlActualizado = updateResult.rows[0];
+
+          // Vincular el consumo al control calórico
+          await additionalIntakeRepository.linkToControl(consumoId, controlDia.id_control, client);
+          consumoConfirmado.id_control = controlDia.id_control;
+        }
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        descartarConexion = true;
+        logConfirmError('Error revirtiendo confirmación', rollbackError, previo.fecha);
+      }
+      throw error;
+    } finally {
+      client.release(descartarConexion);
     }
 
-    if (controlDia) {
-      const updateResult = await pool.query<ControlCaloricoRow>(
-        `UPDATE control_calorico
-         SET calorias_consumidas_adicional = $3,
-             updated_at                    = NOW()
-         WHERE id_perfil = $1 AND fecha = $2
-         RETURNING *`,
-        [perfilId, consumo.fecha, totalAdicionalDia]
-      );
-      controlActualizado = updateResult.rows[0];
-
-      // Vincular el consumo al control calórico
-      await additionalIntakeRepository.linkToControl(consumoId, controlDia.id_control);
+    if (nuevaConfirmacion) {
+      try {
+        await alertsService.evaluateCalorieExcessAlertForPatient(perfilId, fecha);
+      } catch (error) {
+        logConfirmError('Error evaluando alerta calórica', error, fecha);
+      }
     }
 
     // 4. RN-05: Si hay exceso calórico, sugerir ejercicios compensatorios
     let ejerciciosCompensatorios = null;
-    if (controlActualizado && controlActualizado.calorias_restantes < 0) {
-      const exceso = Math.abs(controlActualizado.calorias_restantes);
-      const minutosNecesarios = Math.ceil(exceso / 7);
+    try {
+      if (controlActualizado && controlActualizado.calorias_restantes < 0) {
+        const exceso = Math.abs(controlActualizado.calorias_restantes);
+        const minutosNecesarios = Math.ceil(exceso / 7);
 
-      const ejercicios = await pool.query<{
-        id_ejercicio: number;
-        nombre:       string;
-        duracion_min: number;
-        intensidad:   string;
-        calorias_aprox: number;
-      }>(
-        `SELECT id_ejercicio, nombre, duracion_min, intensidad,
-                CASE intensidad
-                  WHEN 'baja'  THEN duracion_min * 5
-                  WHEN 'media' THEN duracion_min * 8
-                  WHEN 'alta'  THEN duracion_min * 12
-                END AS calorias_aprox
-         FROM   ejercicios
-         WHERE  activo = TRUE
-           AND  duracion_min >= $1
-         ORDER  BY ABS(duracion_min - $1) ASC
-         LIMIT  3`,
-        [Math.min(minutosNecesarios, 60)],
-      );
+        const ejercicios = await pool.query<{
+          id_ejercicio: number;
+          nombre:       string;
+          duracion_min: number;
+          intensidad:   string;
+          calorias_aprox: number;
+        }>(
+          `SELECT id_ejercicio, nombre, duracion_min, intensidad,
+                  CASE intensidad
+                    WHEN 'baja'  THEN duracion_min * 5
+                    WHEN 'media' THEN duracion_min * 8
+                    WHEN 'alta'  THEN duracion_min * 12
+                  END AS calorias_aprox
+           FROM   ejercicios
+           WHERE  activo = TRUE
+             AND  duracion_min >= $1
+           ORDER  BY ABS(duracion_min - $1) ASC
+           LIMIT  3`,
+          [Math.min(minutosNecesarios, 60)],
+        );
 
-      ejerciciosCompensatorios = {
-        exceso_calorico:   exceso,
-        minutos_sugeridos: minutosNecesarios,
-        ejercicios:        ejercicios.rows,
-        mensaje: `Consumiste ${exceso} kcal adicionales sobre tu objetivo. ` +
-                 `Considera hacer ejercicio para compensar.`,
-      };
+        ejerciciosCompensatorios = {
+          exceso_calorico:   exceso,
+          minutos_sugeridos: minutosNecesarios,
+          ejercicios:        ejercicios.rows,
+          mensaje: `Consumiste ${exceso} kcal adicionales sobre tu objetivo. ` +
+                   `Considera hacer ejercicio para compensar.`,
+        };
+      }
+    } catch (error) {
+      logConfirmError('Error consultando ejercicios compensatorios', error, fecha);
     }
-
-    await alertsService.evaluateCalorieExcessAlertForPatient(perfilId, consumo.fecha);
 
     return {
       consumo:                  consumoConfirmado,

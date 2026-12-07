@@ -1,3 +1,4 @@
+import type { Pool, PoolClient } from 'pg';
 import { pool } from '@database/pool';
 
 export interface ControlCaloricoRow {
@@ -55,9 +56,10 @@ export const calorieControlRepository = {
     diaPlanId:         number,
     caloriasObjetivo:  number,
     fecha:             string | Date,
+    db:                Pool | PoolClient = pool,
   ): Promise<ControlCaloricoRow> {
 
-    const existing = await pool.query<ControlCaloricoRow>(
+    const existing = await db.query<ControlCaloricoRow>(
       `SELECT * FROM control_calorico
        WHERE id_perfil = $1 AND fecha = $2`,
       [perfilId, fecha],
@@ -65,7 +67,7 @@ export const calorieControlRepository = {
 
     if (existing.rows[0]) return existing.rows[0];
 
-    const result = await pool.query<ControlCaloricoRow>(
+    const result = await db.query<ControlCaloricoRow>(
       `INSERT INTO control_calorico
          (id_perfil, id_dia_plan, fecha, calorias_objetivo)
        VALUES ($1, $2, $3, $4)

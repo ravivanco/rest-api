@@ -1,4 +1,5 @@
 import { ayerEcuador } from '@utils/fecha-ecuador';
+import { formatDate } from '@utils/format-date';
 import { alertsRepository } from '../repository/alerts.repository';
 import { pool } from '@database/pool';
 import { NotFoundError } from '@errors/AppError';
@@ -146,7 +147,7 @@ export const alertsService = {
 
 
   async evaluateCalorieExcessAlertForPatient(perfilId: number, fecha: string | Date): Promise<void> {
-    const contexts = await this.getDailyCalorieContexts(String(fecha), perfilId);
+    const contexts = await this.getDailyCalorieContexts(formatDate(fecha), perfilId);
     if (!contexts[0]) return;
     await this.createOrUpdateCalorieExcessAlert(contexts[0]);
   },
