@@ -1,4 +1,5 @@
 import { pool } from '@database/pool';
+import { seleccionarEjerciciosDelDia } from './plan-agrupado';
 
 /**
  * Limita una lista de ejercicios a una duración total máxima de 60 minutos.
@@ -36,6 +37,30 @@ export function limitExercisesTo60Minutes<T extends { duracion_min?: number; com
   return { limited, totalDuration };
 }
 
+async function obtenerCatalogoDeEjercicios(perfilId: number) {
+  const sportRes = await pool.query<{ deporte: string }>(
+    `SELECT deporte FROM actividades_fisicas_intereses WHERE id_perfil = $1 LIMIT 1`,
+    [perfilId]
+  );
+  const deporte = sportRes.rows[0]?.deporte || 'gimnasio';
+
+  const exercisesRes = await pool.query<{
+    id_ejercicio: number;
+    nombre: string;
+    duracion_min: number;
+    intensidad: string;
+    categoria: string;
+    descripcion: string;
+  }>(
+    `SELECT id_ejercicio, nombre, duracion_min, intensidad, categoria, descripcion
+     FROM   ejercicios
+     WHERE  deporte = $1 AND activo = true`,
+    [deporte]
+  );
+
+  return exercisesRes.rows;
+}
+
 /**
  * Asegura que existan ejercicios programados para un día específico del plan de un paciente.
  * Si no existen, los autogenera de forma variada a partir del catálogo de ejercicios de su deporte de interés,
@@ -62,55 +87,8 @@ export async function ensureDailyExercisesExist(perfilId: number, idDiaPlan: num
     return checkRes.rows;
   }
 
-  // 2. Si no existen, obtener el deporte de interés del paciente
-  const sportRes = await pool.query<{ deporte: string }>(
-    `SELECT deporte FROM actividades_fisicas_intereses WHERE id_perfil = $1 LIMIT 1`,
-    [perfilId]
-  );
-  const deporte = sportRes.rows[0]?.deporte || 'gimnasio';
-
-  // 3. Obtener los ejercicios disponibles para ese deporte
-  const exercisesRes = await pool.query<{
-    id_ejercicio: number;
-    nombre: string;
-    duracion_min: number;
-    intensidad: string;
-    categoria: string;
-    descripcion: string;
-  }>(
-    `SELECT id_ejercicio, nombre, duracion_min, intensidad, categoria, descripcion
-     FROM   ejercicios
-     WHERE  deporte = $1 AND activo = true`,
-    [deporte]
-  );
-
-  if (exercisesRes.rows.length === 0) {
-    return [];
-  }
-
-  // 4. Barajar (shuffle) los ejercicios aleatoriamente para garantizar variedad/rotación
-  const poolEjercicios = [...exercisesRes.rows];
-  for (let i = poolEjercicios.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [poolEjercicios[i], poolEjercicios[j]] = [poolEjercicios[j], poolEjercicios[i]];
-  }
-
-  // 5. Seleccionar un subconjunto que sume un máximo de 60 minutos
-  let totalDuration = 0;
-  const seleccionados: typeof poolEjercicios = [];
-
-  for (const ex of poolEjercicios) {
-    const dur = ex.duracion_min || 0;
-    if (totalDuration + dur <= 60) {
-      seleccionados.push(ex);
-      totalDuration += dur;
-    }
-  }
-
-  // Si todos los ejercicios individuales superan los 60 minutos (caso atípico), agregar al menos el primero
-  if (seleccionados.length === 0 && poolEjercicios.length > 0) {
-    seleccionados.push(poolEjercicios[0]);
-  }
+  const catalogo = await obtenerCatalogoDeEjercicios(perfilId);
+  const seleccionados = seleccionarEjerciciosDelDia(catalogo);
 
   // 6. Insertar los ejercicios seleccionados en la base de datos
   const insertedRows: any[] = [];
@@ -137,4 +115,54 @@ export async function ensureDailyExercisesExist(perfilId: number, idDiaPlan: num
   }
 
   return insertedRows;
+}
+
+export async function ensureDailyExercisesForDays(
+  perfilId: number,
+  dias: Array<{ id_dia_plan: number; ejercicios: any[] }>,
+): Promise<Map<number, any[]>> {
+  const ejerciciosPorDia = new Map(dias.map(dia => [dia.id_dia_plan, dia.ejercicios]));
+  const idsVacios = dias.filter(dia => dia.ejercicios.length === 0).map(dia => dia.id_dia_plan);
+  if (idsVacios.length === 0) return ejerciciosPorDia;
+
+  const catalogo = await obtenerCatalogoDeEjercicios(perfilId);
+  if (catalogo.length === 0) return ejerciciosPorDia;
+
+  const idsDias: number[] = [];
+  const idsEjercicios: number[] = [];
+  for (const idDia of idsVacios) {
+    for (const ejercicio of seleccionarEjerciciosDelDia(catalogo)) {
+      idsDias.push(idDia);
+      idsEjercicios.push(ejercicio.id_ejercicio);
+    }
+  }
+
+  await pool.query(
+    `INSERT INTO ejercicios_diarios (id_dia_plan, id_ejercicio)
+     SELECT * FROM unnest($1::int[], $2::int[])
+     ON CONFLICT (id_dia_plan, id_ejercicio) DO NOTHING`,
+    [idsDias, idsEjercicios],
+  );
+
+  const { rows } = await pool.query(
+    `SELECT ed.id_dia_plan,
+            ed.id_ejercicio_diario,
+            ed.id_ejercicio,
+            e.nombre       AS nombre_ejercicio,
+            e.duracion_min,
+            e.intensidad,
+            e.categoria,
+            e.descripcion  AS descripcion_ejercicio
+     FROM   ejercicios_diarios ed
+     JOIN   ejercicios          e ON e.id_ejercicio = ed.id_ejercicio
+     WHERE  ed.id_dia_plan = ANY($1::int[])
+     ORDER  BY ed.id_dia_plan, e.nombre`,
+    [idsVacios],
+  );
+  for (const idDia of idsVacios) ejerciciosPorDia.set(idDia, []);
+  for (const { id_dia_plan, ...ejercicio } of rows) {
+    ejerciciosPorDia.get(id_dia_plan)?.push(ejercicio);
+  }
+
+  return ejerciciosPorDia;
 }

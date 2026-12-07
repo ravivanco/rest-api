@@ -1,4 +1,5 @@
 import { pool } from '@database/pool';
+import { agruparPlan } from '@utils/plan-agrupado';
 
 export interface PlanRow {
   id_plan:           number;
@@ -452,7 +453,6 @@ export const nutritionPlansRepository = {
 
   /**
    * Obtiene el plan activo completo con semanas, días, menús y ejercicios.
-   * Optimizado para la app móvil — una sola consulta estructurada.
    */
   async findActivePlanComplete(perfilId: number): Promise<{
     plan:    PlanRow;
@@ -466,33 +466,51 @@ export const nutritionPlansRepository = {
     }>;
   } | null> {
 
-    // Obtener el plan activo
     const plan = await this.findActivePlan(perfilId);
     if (!plan) return null;
 
-    // Obtener semanas del plan
     const semanas = await this.findWeeksByPlan(plan.id_plan);
+    if (semanas.length === 0) return { plan, semanas: [] };
 
-    // Para cada semana, obtener días con sus menús y ejercicios
-    const semanasCompletas = await Promise.all(
-      semanas.map(async semana => {
-        const dias = await this.findDaysByWeek(semana.id_semana);
-
-        const diasCompletos = await Promise.all(
-          dias.map(async dia => {
-            const [menus, ejercicios] = await Promise.all([
-              this.findMenusByDay(dia.id_dia_plan),
-              this.findExercisesByDay(dia.id_dia_plan),
-            ]);
-            return { dia, menus, ejercicios };
-          })
-        );
-
-        return { semana, dias: diasCompletos };
-      })
+    const { rows: dias } = await pool.query<DiaPlanRow>(
+      `SELECT * FROM dias_plan
+       WHERE id_semana = ANY($1::int[])
+       ORDER BY id_semana, fecha ASC`,
+      [semanas.map(semana => semana.id_semana)],
     );
+    if (dias.length === 0) return { plan, semanas: agruparPlan(semanas, dias, [], []) };
 
-    return { plan, semanas: semanasCompletas };
+    const idsDias = dias.map(dia => dia.id_dia_plan);
+    const [menus, ejercicios] = await Promise.all([
+      pool.query<MenuDiarioRow>(
+        `SELECT md.*,
+                tc.nombre   AS nombre_tiempo,
+                tc.orden,
+                p.nombre    AS nombre_plato,
+                p.descripcion AS descripcion_plato
+         FROM   menus_diarios md
+         JOIN   tiempos_comida tc ON tc.id_tiempo_comida = md.id_tiempo_comida
+         JOIN   platos          p  ON p.id_plato         = md.id_plato
+         WHERE  md.id_dia_plan = ANY($1::int[])
+         ORDER  BY md.id_dia_plan, tc.orden ASC`,
+        [idsDias],
+      ),
+      pool.query<EjercicioDiarioRow>(
+        `SELECT ed.*,
+                e.nombre       AS nombre_ejercicio,
+                e.duracion_min,
+                e.intensidad,
+                e.categoria,
+                e.descripcion  AS descripcion_ejercicio
+         FROM   ejercicios_diarios ed
+         JOIN   ejercicios          e ON e.id_ejercicio = ed.id_ejercicio
+         WHERE  ed.id_dia_plan = ANY($1::int[])
+         ORDER  BY ed.id_dia_plan, e.nombre ASC`,
+        [idsDias],
+      ),
+    ]);
+
+    return { plan, semanas: agruparPlan(semanas, dias, menus.rows, ejercicios.rows) };
   },
 
 };

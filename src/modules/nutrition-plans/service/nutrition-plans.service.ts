@@ -14,7 +14,7 @@ import {
   BusinessRuleError,
   ForbiddenError,
 } from '@errors/AppError';
-import { ensureDailyExercisesExist, limitExercisesTo60Minutes } from '@utils/exercise-limiter';
+import { ensureDailyExercisesForDays, limitExercisesTo60Minutes } from '@utils/exercise-limiter';
 import { formatDate } from '@utils/date-validator';
 
 /** 
@@ -221,65 +221,67 @@ export const nutritionPlansService = {
       s.semana.fecha_inicio_semana <= hoy && s.semana.fecha_fin_semana >= hoy
     );
 
-    // Agregar campo 'es_hoy' a cada día y auto-poblar/limitar ejercicios para la app móvil
-    const semanasConHoy = await Promise.all(
-      resultado.semanas.map(async s => {
-        const diasMapped = await Promise.all(
-          s.dias.map(async d => {
-            const diaConHoy = {
-              ...d.dia,
-              es_hoy:           d.dia.fecha === hoy,
-              puede_registrar:  d.dia.fecha === hoy,
-            };
+    const ejerciciosPorDia = await ensureDailyExercisesForDays(
+      perfilId,
+      resultado.semanas.flatMap(s => s.dias.map(d => ({
+        id_dia_plan: d.dia.id_dia_plan,
+        ejercicios: d.ejercicios,
+      }))),
+    );
 
-            // Asegurar que existan ejercicios programados de forma variada y guardados
-            const rawExercises = await ensureDailyExercisesExist(perfilId, d.dia.id_dia_plan);
+    const semanasConHoy = resultado.semanas.map(s => {
+      const diasMapped = s.dias.map(d => {
+        const diaConHoy = {
+          ...d.dia,
+          es_hoy:           d.dia.fecha === hoy,
+          puede_registrar:  d.dia.fecha === hoy,
+        };
 
-            // Limitar a 60 minutos (por si acaso y para calcular totalDuration)
-            const { limited: limitedExercises, totalDuration } = limitExercisesTo60Minutes(rawExercises);
+        const rawExercises = ejerciciosPorDia.get(d.dia.id_dia_plan) ?? [];
 
-            const mappedExercises = limitedExercises.map(e => ({
-              id_ejercicio:         e.id_ejercicio,
-              id_ejercicio_diario:  e.id_ejercicio_diario,
-              nombre:               e.nombre_ejercicio,
-              nombre_ejercicio:     e.nombre_ejercicio,
-              descripcion:          e.descripcion_ejercicio || '',
-              duracion_min:         e.duracion_min,
-              series:               '',
-              bloques:              '',
-              distancia:            '',
-              repeticiones:         '',
-              intensidad:           e.intensidad,
-              puede_registrar:      true,
-            }));
+        // Limitar a 60 minutos (por si acaso y para calcular totalDuration)
+        const { limited: limitedExercises, totalDuration } = limitExercisesTo60Minutes(rawExercises);
 
-            return {
-              ...d,
-              ejercicios:         mappedExercises,
-              exercises:          mappedExercises,
-              total_duration_min: totalDuration,
-              // Formato anidado para compatibilidad
-              dia: diaConHoy,
-              // Formato plano esparcido para compatibilidad
-              ...diaConHoy,
-              menus: d.menus.map(m => ({
-                ...m,
-                idPlato:            m.id_plato,
-                dishId:             m.id_plato,
-                dish_id:            m.id_plato,
-                menuTrackingId:     m.id_menu_diario,
-              })),
-            };
-          })
-        );
+        const mappedExercises = limitedExercises.map(e => ({
+          id_ejercicio:         e.id_ejercicio,
+          id_ejercicio_diario:  e.id_ejercicio_diario,
+          nombre:               e.nombre_ejercicio,
+          nombre_ejercicio:     e.nombre_ejercicio,
+          descripcion:          e.descripcion_ejercicio || '',
+          duracion_min:         e.duracion_min,
+          series:               '',
+          bloques:              '',
+          distancia:            '',
+          repeticiones:         '',
+          intensidad:           e.intensidad,
+          puede_registrar:      true,
+        }));
 
         return {
-          ...s,
-          es_semana_actual: s.semana.id_semana === semanaActual?.semana.id_semana,
-          dias: diasMapped,
+          ...d,
+          ejercicios:         mappedExercises,
+          exercises:          mappedExercises,
+          total_duration_min: totalDuration,
+          // Formato anidado para compatibilidad
+          dia: diaConHoy,
+          // Formato plano esparcido para compatibilidad
+          ...diaConHoy,
+          menus: d.menus.map(m => ({
+            ...m,
+            idPlato:            m.id_plato,
+            dishId:             m.id_plato,
+            dish_id:            m.id_plato,
+            menuTrackingId:     m.id_menu_diario,
+          })),
         };
-      })
-    );
+      });
+
+      return {
+        ...s,
+        es_semana_actual: s.semana.id_semana === semanaActual?.semana.id_semana,
+        dias: diasMapped,
+      };
+    });
 
     return {
       tiene_plan_activo:  true,
