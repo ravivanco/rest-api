@@ -1,5 +1,6 @@
 import { ayerEcuador } from '@utils/fecha-ecuador';
 import { formatDate } from '@utils/format-date';
+import { calculateInactivityStreak } from '@utils/inactivity-streak';
 import { alertsRepository } from '../repository/alerts.repository';
 import { pool } from '@database/pool';
 import { NotFoundError } from '@errors/AppError';
@@ -291,7 +292,7 @@ export const alertsService = {
       fecha: string;
       registros_cumplimiento: string;
     }>(
-      `SELECT dp.fecha::date AS fecha,
+      `SELECT to_char(dp.fecha::date, 'YYYY-MM-DD') AS fecha,
               COUNT(sc.id_seguimiento_comida) AS registros_cumplimiento
        FROM planes_nutricionales pn
        JOIN planes_semanales ps ON ps.id_plan = pn.id_plan
@@ -305,20 +306,19 @@ export const alertsService = {
          AND pn.estado = 'activo'
          AND pn.modulo_habilitado = TRUE
          AND dp.fecha <= $2
-       GROUP BY dp.fecha
+       GROUP BY dp.fecha::date
        HAVING COUNT(md.id_menu_diario) > 0
-       ORDER BY dp.fecha DESC`,
+       ORDER BY dp.fecha::date DESC`,
       [perfilId, fecha],
     );
 
-    let days = 0;
-    let startDate = fecha;
-    for (const row of result.rows) {
-      if (parseInt(row.registros_cumplimiento) > 0) break;
-      days++;
-      startDate = String(row.fecha).split('T')[0];
-    }
-    return { days, startDate };
+    return calculateInactivityStreak(
+      result.rows.map(row => ({
+        fecha: row.fecha,
+        registros: Number(row.registros_cumplimiento),
+      })),
+      fecha,
+    );
   },
 
 

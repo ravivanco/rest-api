@@ -22,7 +22,7 @@ const isPgError = (error: unknown): error is PgErrorLike => {
  */
 export const errorHandler = (
   err: Error,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void => {
@@ -101,6 +101,14 @@ export const errorHandler = (
   }
 
   if (isPgError(err) && ['23514', '22P02', '22007', '22008'].includes(err.code ?? '')) {
+    if (err.code === '22007' || err.code === '22008') {
+      console.error('[errorHandler]', {
+        method: req.method,
+        path: req.originalUrl,
+        code: err.code,
+        message: err.message,
+      });
+    }
     res.status(400).json({
       success: false,
       error: {
