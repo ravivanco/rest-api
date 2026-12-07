@@ -174,12 +174,15 @@ export const foodsRepository = {
   },
 
 
-  async findByName(nombre: string): Promise<AlimentoRow | null> {
+  async findByName(nombre: string, id_perfil?: number): Promise<AlimentoRow | null> {
+    const params = id_perfil === undefined ? [nombre] : [nombre, id_perfil];
+    const scope = id_perfil === undefined ? '' : 'AND (id_perfil IS NULL OR id_perfil = $2)';
     const result = await pool.query<AlimentoRow>(
       `SELECT * FROM alimentos
        WHERE  BTRIM(LOWER(nombre)) = BTRIM(LOWER($1))
+       ${scope}
        LIMIT  1`,
-      [nombre],
+      params,
     );
     return result.rows[0] ?? null;
   },

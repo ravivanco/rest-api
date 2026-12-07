@@ -42,7 +42,7 @@ export const foodsService = {
 
   async createCustom(data: any & { id_perfil: number }) {
     // Verificar si ya existe por nombre
-    const existing = await foodsRepository.findByName(data.nombre);
+    const existing = await foodsRepository.findByName(data.nombre, data.id_perfil);
     if (existing) {
       return existing;
     }

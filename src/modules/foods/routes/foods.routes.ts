@@ -71,7 +71,7 @@ foodsRouter.post(
   foodsController.createCustom,
 );
 
-foodsRouter.get('/:id', foodsController.getById);
+foodsRouter.get('/:id', optionalAuthenticate, foodsController.getById);
 
 /**
  * @swagger

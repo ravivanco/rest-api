@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { foodsService }    from '../service/foods.service';
+import { NotFoundError } from '@errors/AppError';
 import { ok, created }     from '@utils/response';
 import { CreateFoodDto, UpdateFoodDto, CreateCustomFoodDto } from '../dto/foods.dto';
 
@@ -9,16 +10,18 @@ export const foodsController = {
     try {
       const q      = req.query;
       
-      let idPerfilVal = q.id_perfil ? parseInt(String(q.id_perfil), 10) : undefined;
-      if (!idPerfilVal && req.user && req.user.id_perfil) {
-        idPerfilVal = req.user.id_perfil;
+      let idPerfil: number | undefined;
+      if (req.user?.role === 'paciente') {
+        idPerfil = req.user.id_perfil ?? undefined;
+      } else if (req.user?.role === 'nutricionista' || req.user?.role === 'administrador') {
+        idPerfil = q.id_perfil ? parseInt(String(q.id_perfil), 10) : undefined;
       }
 
       const result = await foodsService.list({
         search:    q.search    as string | undefined,
         categoria: q.categoria as string | undefined,
         activo:    q.activo    as string | undefined,
-        id_perfil: idPerfilVal,
+        id_perfil: idPerfil,
         page:      parseInt(String(q.page), 10) || 1,
         limit:     parseInt(String(q.limit), 10) || 20,
       });
@@ -29,6 +32,10 @@ export const foodsController = {
   async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const food = await foodsService.getById(parseInt(String(req.params.id), 10));
+      const user = req.user;
+      if (food.id_perfil !== null && (!user || (user.role === 'paciente' && user.id_perfil !== food.id_perfil))) {
+        throw new NotFoundError('Alimento');
+      }
       ok(res, food);
     } catch (error) { next(error); }
   },

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { recipeGeneratorController } from '../controller/recipe-generator.controller';
 import { authenticate } from '@middlewares/authenticate';
+import { requireRole } from '@middlewares/authorize';
 import { validate } from '@middlewares/validate';
-import { GenerateGenericSchema, GenerateRecipeSchema } from '../dto/generate-recipe.validator';
+import { GenerateGenericSchema, GenerateRecipeSchema, GenerateWeekSchema } from '../dto/generate-recipe.validator';
 
 export const recipeGeneratorRouter = Router();
 
@@ -46,6 +47,8 @@ export const recipeGeneratorRouter = Router();
  *         description: Receta generada y guardada
  *       400:
  *         description: Datos invalidos o calorias fuera de rango
+ *       403:
+ *         description: Acceso denegado
  *       404:
  *         description: Perfil o evaluacion no encontrados
  *       502:
@@ -56,6 +59,7 @@ export const recipeGeneratorRouter = Router();
 recipeGeneratorRouter.post(
   '/generate',
   authenticate,
+  requireRole('nutricionista', 'administrador'),
   validate(GenerateRecipeSchema),
   recipeGeneratorController.generate,
 );
@@ -97,6 +101,8 @@ recipeGeneratorRouter.post(
  *         description: Receta generica generada y guardada
  *       400:
  *         description: Datos invalidos o calorias fuera de rango
+ *       403:
+ *         description: Acceso denegado
  *       404:
  *         description: Tiempo de comida no encontrado
  *       502:
@@ -107,6 +113,7 @@ recipeGeneratorRouter.post(
 recipeGeneratorRouter.post(
   '/generate-generic',
   authenticate,
+  requireRole('nutricionista', 'administrador'),
   validate(GenerateGenericSchema),
   recipeGeneratorController.generateGeneric,
 );
@@ -161,6 +168,8 @@ recipeGeneratorRouter.post(
  *                   type: object
  *       400:
  *         description: Body inválido o regenerar mal tipado
+ *       403:
+ *         description: Acceso denegado
  *       404:
  *         description: Plan, semana o evaluación no encontrados
  *       409:
@@ -171,5 +180,7 @@ recipeGeneratorRouter.post(
 recipeGeneratorRouter.post(
   '/generate-week',
   authenticate,
+  requireRole('nutricionista', 'administrador'),
+  validate(GenerateWeekSchema),
   recipeGeneratorController.generateWeek,
 );

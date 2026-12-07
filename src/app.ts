@@ -52,15 +52,17 @@ export function createApp(): Application {
 
     // ── Desarrollo local — plataforma web ───────────────────
     // Agrega aquí todos los puertos que usa tu app web local
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://localhost:4200',  // Angular
-    'http://localhost:5173',  // Vite / React
-    'http://localhost:5174',  // Vite alternativo
-    'http://localhost:8080',  // Vue CLI / webpack
-    'http://localhost:8081',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:8080',
+    ...(env.NODE_ENV === 'development' ? [
+      'http://localhost:3000',
+      'http://localhost:3001',
+      'http://localhost:4200',  // Angular
+      'http://localhost:5173',  // Vite / React
+      'http://localhost:5174',  // Vite alternativo
+      'http://localhost:8080',  // Vue CLI / webpack
+      'http://localhost:8081',
+      'http://127.0.0.1:3000',
+      'http://127.0.0.1:8080',
+    ] : []),
 
   ];
 
@@ -77,9 +79,8 @@ export function createApp(): Application {
       // En desarrollo: permitir cualquier localhost
       // Esto cubre cualquier puerto local sin tener que listarlos todos
       if (
-        env.NODE_ENV === 'development' ||
-        origin.startsWith('http://localhost:') ||
-        origin.startsWith('http://127.0.0.1:')
+        env.NODE_ENV === 'development' &&
+        (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'))
       ) {
         return callback(null, true);
       }

@@ -68,5 +68,14 @@ export const GenerateGenericSchema = z.object({
   forzar_nuevo: z.boolean().optional(),
 });
 
+const WeekIdSchema = z.union([z.number(), z.string()]).pipe(z.coerce.number().int().positive());
+
+export const GenerateWeekSchema = z.object({
+  id_plan: WeekIdSchema,
+  id_semana: WeekIdSchema,
+  id_evaluacion: WeekIdSchema,
+  regenerar: z.boolean().optional(),
+});
+
 export type GenerateRecipeInput = z.infer<typeof GenerateRecipeSchema>;
 export type GenerateGenericInput = z.infer<typeof GenerateGenericSchema>;
