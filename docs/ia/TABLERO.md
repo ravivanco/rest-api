@@ -42,6 +42,8 @@ Informe, diagrama y plan de pruebas: [[AUDITORIA-API-2026-12-06]] y diagramas/en
 - [ ] API-47b Pruebas automáticas de API-47: 404 al pedir un alimento personalizado ajeno y 403 de un paciente en recipe-generator (node --test, sin base) · rama richard/api-47-accesos #codex
 - [ ] API-58b Impedir semanas solapadas dentro de un plan: validación en el servicio y/o constraint (EXCLUDE con daterange o comprobación al crear la semana). La migración necesita la aprobación de Richard #codex #antigravity
 - [ ] API-58c Script SQL para limpiar los datos del plan del paciente de prueba (días duplicados del 1 al 5 de junio). Solo propuesta: Richard lo revisa y lo ejecuta #codex #richard
+- [ ] API-60 P2 Mismo error de API-57 en `alerts.service.ts:294,319`: getInactivityStreak hace `String(row.fecha)` sobre un Date de pg, y afecta a POST /api/alerts/evaluate/daily. Además, registrar en el log los 22007/22008, que ahora devuelven 400 #codex
+- [ ] API-57b P3 (deuda) La clave del advisory lock del confirm `(perfilId, días)` puede coincidir con la de API-45b `(4501, perfilId)`: usar un espacio propio y actualizar el Swagger del confirm, que ya no da 422 al repetirlo #codex
 
 ## Hecho
 - [x] API-37 (P0) "Hoy" en hora de Ecuador: utils/fecha-ecuador.ts, CURRENT_DATE → fecha de Guayaquil y pruebas (`npm test`). Rama richard/fecha-ecuador, sin push (2026-12-03)
