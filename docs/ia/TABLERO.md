@@ -37,6 +37,12 @@ Informe, diagrama y plan de pruebas: [[AUDITORIA-API-2026-12-06]] y diagramas/en
 - [ ] API-58 Verificar datos del plan de prueba. (a) Dos menús por día del 1 al 5 de junio: `menus_diarios` tiene `ON CONFLICT (id_dia_plan, id_tiempo_comida)`, así que solo puede pasar con dos `dias_plan` con la misma fecha (semanas solapadas en el plan). me/active usa `LIMIT 1` y no mezcla planes. (b) El 5 y el 6 de diciembre son sábado y domingo: el plan no tiene días de fin de semana, y el dashboard de un domingo da `tiene_plan_activo=false` porque calcula `control !== null` (calorie-control.service.ts:137), lo que confunde "sin día de plan" con "sin plan". Ver SQL en el diagnóstico #richard #antigravity
 - [ ] API-59 P1 Hora en UTC: `additional-intake.repository.ts:58` usa `new Date().toTimeString()` como hora por defecto, y Render corre en UTC: 19:52 de Ecuador queda guardado como 00:52. La fecha sí usa America/Guayaquil (API-37), así que fecha y hora quedan incoherentes cerca de la medianoche. Arreglo: helper `horaEcuador()` en utils/fecha-ecuador.ts, usado en todos los valores por defecto de hora, con prueba. La app no envía hora #codex #antigravity
 
+#### Decisiones de Richard del 2026-12-07 (orden: API-57 → API-59 → API-50)
+- [ ] API-45b P1 Carrera al generar los ejercicios de un día: la app llama dos veces seguidas a me/active (H-01) y las dos peticiones generan el mismo día. Generar bajo bloqueo (`pg_advisory_xact_lock` por id_dia_plan o `SELECT … FOR UPDATE`) dentro de una transacción. Codex lo propone; commit aparte en la rama richard/api-45-plan-activo #codex #antigravity
+- [ ] API-47b Pruebas automáticas de API-47: 404 al pedir un alimento personalizado ajeno y 403 de un paciente en recipe-generator (node --test, sin base) · rama richard/api-47-accesos #codex
+- [ ] API-58b Impedir semanas solapadas dentro de un plan: validación en el servicio y/o constraint (EXCLUDE con daterange o comprobación al crear la semana). La migración necesita la aprobación de Richard #codex #antigravity
+- [ ] API-58c Script SQL para limpiar los datos del plan del paciente de prueba (días duplicados del 1 al 5 de junio). Solo propuesta: Richard lo revisa y lo ejecuta #codex #richard
+
 ## Hecho
 - [x] API-37 (P0) "Hoy" en hora de Ecuador: utils/fecha-ecuador.ts, CURRENT_DATE → fecha de Guayaquil y pruebas (`npm test`). Rama richard/fecha-ecuador, sin push (2026-12-03)
 - [x] T-0 Crear la memoria compartida del equipo en docs/ia (2026-12-03)
