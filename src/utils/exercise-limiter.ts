@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { pool } from '@database/pool';
 import { seleccionarEjerciciosDelDia } from './plan-agrupado';
 
@@ -37,14 +38,17 @@ export function limitExercisesTo60Minutes<T extends { duracion_min?: number; com
   return { limited, totalDuration };
 }
 
-async function obtenerCatalogoDeEjercicios(perfilId: number) {
-  const sportRes = await pool.query<{ deporte: string }>(
+// Espacio de nombres 4501 para la generación de ejercicios diarios por paciente.
+const EJERCICIOS_DIARIOS_LOCK_NAMESPACE = 4501;
+
+async function obtenerCatalogoDeEjercicios(client: PoolClient, perfilId: number) {
+  const sportRes = await client.query<{ deporte: string }>(
     `SELECT deporte FROM actividades_fisicas_intereses WHERE id_perfil = $1 LIMIT 1`,
     [perfilId]
   );
   const deporte = sportRes.rows[0]?.deporte || 'gimnasio';
 
-  const exercisesRes = await pool.query<{
+  const exercisesRes = await client.query<{
     id_ejercicio: number;
     nombre: string;
     duracion_min: number;
@@ -54,7 +58,7 @@ async function obtenerCatalogoDeEjercicios(perfilId: number) {
   }>(
     `SELECT id_ejercicio, nombre, duracion_min, intensidad, categoria, descripcion
      FROM   ejercicios
-     WHERE  deporte = $1 AND activo = true`,
+     WHERE  deporte = $1 AND activo = true AND COALESCE(duracion_min, 0) <= 60`,
     [deporte]
   );
 
@@ -87,34 +91,60 @@ export async function ensureDailyExercisesExist(perfilId: number, idDiaPlan: num
     return checkRes.rows;
   }
 
-  const catalogo = await obtenerCatalogoDeEjercicios(perfilId);
-  const seleccionados = seleccionarEjerciciosDelDia(catalogo);
+  const ejerciciosPorDia = await ensureDailyExercisesForDays(perfilId, [
+    { id_dia_plan: idDiaPlan, ejercicios: [] },
+  ]);
+  return ejerciciosPorDia.get(idDiaPlan) ?? [];
+}
 
-  // 6. Insertar los ejercicios seleccionados en la base de datos
-  const insertedRows: any[] = [];
-  for (const ex of seleccionados) {
-    const insertRes = await pool.query(
-      `INSERT INTO ejercicios_diarios (id_dia_plan, id_ejercicio)
-       VALUES ($1, $2)
-       ON CONFLICT (id_dia_plan, id_ejercicio) DO NOTHING
-       RETURNING *`,
-      [idDiaPlan, ex.id_ejercicio]
+async function generarEjerciciosParaDiasVacios(perfilId: number, idsVacios: number[]): Promise<void> {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    await client.query('SELECT pg_advisory_xact_lock($1, $2)', [
+      EJERCICIOS_DIARIOS_LOCK_NAMESPACE,
+      perfilId,
+    ]);
+
+    const { rows } = await client.query<{ id_dia_plan: number }>(
+      `SELECT DISTINCT id_dia_plan
+       FROM ejercicios_diarios
+       WHERE id_dia_plan = ANY($1::int[])`,
+      [idsVacios],
     );
+    const diasConEjercicios = new Set(rows.map(dia => dia.id_dia_plan));
+    const diasPendientes = idsVacios.filter(idDia => !diasConEjercicios.has(idDia));
 
-    if (insertRes.rows[0]) {
-      insertedRows.push({
-        id_ejercicio_diario: insertRes.rows[0].id_ejercicio_diario,
-        id_ejercicio: ex.id_ejercicio,
-        nombre_ejercicio: ex.nombre,
-        duracion_min: ex.duracion_min,
-        intensidad: ex.intensidad,
-        categoria: ex.categoria,
-        descripcion_ejercicio: ex.descripcion
-      });
+    if (diasPendientes.length > 0) {
+      const catalogo = await obtenerCatalogoDeEjercicios(client, perfilId);
+      const idsDias: number[] = [];
+      const idsEjercicios: number[] = [];
+
+      for (const idDia of diasPendientes) {
+        for (const ejercicio of seleccionarEjerciciosDelDia(catalogo)) {
+          idsDias.push(idDia);
+          idsEjercicios.push(ejercicio.id_ejercicio);
+        }
+      }
+
+      if (idsDias.length > 0) {
+        await client.query(
+          `INSERT INTO ejercicios_diarios (id_dia_plan, id_ejercicio)
+           SELECT * FROM unnest($1::int[], $2::int[])
+           ON CONFLICT (id_dia_plan, id_ejercicio) DO NOTHING`,
+          [idsDias, idsEjercicios],
+        );
+      }
     }
-  }
 
-  return insertedRows;
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function ensureDailyExercisesForDays(
@@ -125,24 +155,7 @@ export async function ensureDailyExercisesForDays(
   const idsVacios = dias.filter(dia => dia.ejercicios.length === 0).map(dia => dia.id_dia_plan);
   if (idsVacios.length === 0) return ejerciciosPorDia;
 
-  const catalogo = await obtenerCatalogoDeEjercicios(perfilId);
-  if (catalogo.length === 0) return ejerciciosPorDia;
-
-  const idsDias: number[] = [];
-  const idsEjercicios: number[] = [];
-  for (const idDia of idsVacios) {
-    for (const ejercicio of seleccionarEjerciciosDelDia(catalogo)) {
-      idsDias.push(idDia);
-      idsEjercicios.push(ejercicio.id_ejercicio);
-    }
-  }
-
-  await pool.query(
-    `INSERT INTO ejercicios_diarios (id_dia_plan, id_ejercicio)
-     SELECT * FROM unnest($1::int[], $2::int[])
-     ON CONFLICT (id_dia_plan, id_ejercicio) DO NOTHING`,
-    [idsDias, idsEjercicios],
-  );
+  await generarEjerciciosParaDiasVacios(perfilId, idsVacios);
 
   const { rows } = await pool.query(
     `SELECT ed.id_dia_plan,
