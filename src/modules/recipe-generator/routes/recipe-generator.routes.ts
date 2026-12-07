@@ -4,6 +4,7 @@ import { authenticate } from '@middlewares/authenticate';
 import { requireRole } from '@middlewares/authorize';
 import { validate } from '@middlewares/validate';
 import { GenerateGenericSchema, GenerateRecipeSchema, GenerateWeekSchema } from '../dto/generate-recipe.validator';
+import { ROLES_GENERADOR_RECETAS } from './recipe-generator.roles';
 
 export const recipeGeneratorRouter = Router();
 
@@ -59,7 +60,7 @@ export const recipeGeneratorRouter = Router();
 recipeGeneratorRouter.post(
   '/generate',
   authenticate,
-  requireRole('nutricionista', 'administrador'),
+  requireRole(...ROLES_GENERADOR_RECETAS),
   validate(GenerateRecipeSchema),
   recipeGeneratorController.generate,
 );
@@ -113,7 +114,7 @@ recipeGeneratorRouter.post(
 recipeGeneratorRouter.post(
   '/generate-generic',
   authenticate,
-  requireRole('nutricionista', 'administrador'),
+  requireRole(...ROLES_GENERADOR_RECETAS),
   validate(GenerateGenericSchema),
   recipeGeneratorController.generateGeneric,
 );
@@ -180,7 +181,7 @@ recipeGeneratorRouter.post(
 recipeGeneratorRouter.post(
   '/generate-week',
   authenticate,
-  requireRole('nutricionista', 'administrador'),
+  requireRole(...ROLES_GENERADOR_RECETAS),
   validate(GenerateWeekSchema),
   recipeGeneratorController.generateWeek,
 );

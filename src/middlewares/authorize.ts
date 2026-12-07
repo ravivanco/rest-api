@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ForbiddenError, UnauthorizedError } from '@errors/AppError';
 import { Role } from '@shared/constants/roles';
+import { rolPermitido } from './role-policy';
 
 /**
  * Verifica que el usuario tenga el rol requerido para acceder a la ruta.
@@ -20,7 +21,7 @@ export const requireRole = (...roles: Role[]) => {
     }
 
     // Verificar si el rol del usuario está en la lista de roles permitidos
-    if (!roles.includes(req.user.role)) {
+    if (!rolPermitido(req.user.role, roles)) {
       next(new ForbiddenError(
         `Acceso denegado. Se requiere rol: ${roles.join(' o ')}`
       ));

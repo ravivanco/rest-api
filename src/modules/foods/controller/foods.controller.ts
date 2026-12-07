@@ -3,19 +3,14 @@ import { foodsService }    from '../service/foods.service';
 import { NotFoundError } from '@errors/AppError';
 import { ok, created }     from '@utils/response';
 import { CreateFoodDto, UpdateFoodDto, CreateCustomFoodDto } from '../dto/foods.dto';
+import { puedeVerAlimento, idPerfilParaListarAlimentos } from '../policy/food-visibility';
 
 export const foodsController = {
 
   async list(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const q      = req.query;
-      
-      let idPerfil: number | undefined;
-      if (req.user?.role === 'paciente') {
-        idPerfil = req.user.id_perfil ?? undefined;
-      } else if (req.user?.role === 'nutricionista' || req.user?.role === 'administrador') {
-        idPerfil = q.id_perfil ? parseInt(String(q.id_perfil), 10) : undefined;
-      }
+      const q = req.query;
+      const idPerfil = idPerfilParaListarAlimentos(req.user, q.id_perfil);
 
       const result = await foodsService.list({
         search:    q.search    as string | undefined,
@@ -32,8 +27,7 @@ export const foodsController = {
   async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const food = await foodsService.getById(parseInt(String(req.params.id), 10));
-      const user = req.user;
-      if (food.id_perfil !== null && (!user || (user.role === 'paciente' && user.id_perfil !== food.id_perfil))) {
+      if (!puedeVerAlimento(req.user, food)) {
         throw new NotFoundError('Alimento');
       }
       ok(res, food);
