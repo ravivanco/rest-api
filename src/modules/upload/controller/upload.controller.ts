@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import cloudinary                          from '@config/cloudinary';
+import cloudinary, { CLOUDINARY_FOLDER_PREFIX, CLOUDINARY_INTAKE_TEMP_FOLDER } from '@config/cloudinary';
 import { env }                             from '@config/env';
 import { ok }                              from '@utils/response';
 import { BusinessRuleError }               from '@errors/AppError';
@@ -30,7 +30,14 @@ export const uploadController = {
         throw new BusinessRuleError('Cloudinary no está configurado en el servidor');
       }
 
-      const folder = String(req.body?.folder || 'dkfitt/consumo_adicional/temp');
+      const { folder = CLOUDINARY_INTAKE_TEMP_FOLDER } = req.body ?? {};
+      if (
+        typeof folder !== 'string' ||
+        !folder.startsWith(`${CLOUDINARY_FOLDER_PREFIX}/`) ||
+        !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)+$/.test(folder)
+      ) {
+        throw new BusinessRuleError('La carpeta debe estar bajo el prefijo de Cloudinary del entorno.');
+      }
       const timestamp = Math.floor(Date.now() / 1000);
 
       // firmar los parámetros esenciales
@@ -157,6 +164,9 @@ export const uploadController = {
       // El public_id puede tener barras (dkfitt/alimentos/abc123)
       // Viene como parámetro codificado en URL
       const publicId = decodeURIComponent(req.params.publicId as string);
+      if (!publicId.startsWith(`${CLOUDINARY_FOLDER_PREFIX}/`)) {
+        throw new BusinessRuleError('La imagen debe pertenecer al prefijo de Cloudinary del entorno.');
+      }
 
       const result = await cloudinary.uploader.destroy(publicId) as { result?: string };
 
@@ -176,15 +186,10 @@ export const uploadController = {
    */
   async listImages(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const folderType = String(req.query.type || 'alimentos'); // alimentos, platos, ejercicios, consumo_adicional
-      let prefix = 'dkfitt/alimentos';
-      if (folderType === 'platos') {
-        prefix = 'dkfitt/platos';
-      } else if (folderType === 'ejercicios') {
-        prefix = 'dkfitt/ejercicios';
-      } else if (folderType === 'consumo_adicional') {
-        prefix = 'dkfitt/consumo_adicional';
-      }
+      const folderType = String(req.query.type || 'alimentos');
+      const categories = ['platos', 'ejercicios', 'consumo_adicional'];
+      const category = categories.includes(folderType) ? folderType : 'alimentos';
+      const prefix = `${CLOUDINARY_FOLDER_PREFIX}/${category}/`;
 
       const limit = Math.min(parseInt(String(req.query.limit || '50'), 10), 100);
       const nextCursor = req.query.next_cursor as string | undefined;
@@ -210,4 +215,4 @@ export const uploadController = {
     } catch (error) { next(error); }
   },
 
-};
+};

@@ -1,6 +1,9 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { env }              from './env';
 
+export const CLOUDINARY_FOLDER_PREFIX = env.NODE_ENV === 'development' ? 'dkfitt-dev' : 'dkfitt';
+export const CLOUDINARY_INTAKE_TEMP_FOLDER = `${CLOUDINARY_FOLDER_PREFIX}/consumo_adicional/temp`;
+
 /**
  * Configuración de Cloudinary para subida de imágenes.
  * Usamos las variables de entorno validadas en env.ts.

@@ -1,6 +1,6 @@
 import multer                                from 'multer';
 import { CloudinaryStorage }                 from 'multer-storage-cloudinary';
-import cloudinary                            from './cloudinary';
+import cloudinary, { CLOUDINARY_FOLDER_PREFIX, CLOUDINARY_INTAKE_TEMP_FOLDER } from './cloudinary';
 
 /**
  * Límite de tamaño de archivo: 5MB.
@@ -15,12 +15,12 @@ const ALLOWED_FORMATS = ['jpg', 'jpeg', 'png', 'webp'];
 
 /**
  * Storage para imágenes de ALIMENTOS.
- * Se guardan en la carpeta dkfitt/alimentos en Cloudinary.
+ * Se guardan bajo el prefijo del entorno en Cloudinary.
  */
 const foodStorage = new CloudinaryStorage({
   cloudinary,
   params: {
-    folder:          'dkfitt/alimentos',
+    folder:          `${CLOUDINARY_FOLDER_PREFIX}/alimentos`,
     allowed_formats: ALLOWED_FORMATS,
     transformation:  [{ width: 800, height: 800, crop: 'limit', quality: 'auto' }],
   } as object,
@@ -32,7 +32,7 @@ const foodStorage = new CloudinaryStorage({
 const dishStorage = new CloudinaryStorage({
   cloudinary,
   params: {
-    folder:          'dkfitt/platos',
+    folder:          `${CLOUDINARY_FOLDER_PREFIX}/platos`,
     allowed_formats: ALLOWED_FORMATS,
     transformation:  [{ width: 800, height: 600, crop: 'limit', quality: 'auto' }],
   } as object,
@@ -44,7 +44,7 @@ const dishStorage = new CloudinaryStorage({
 const exerciseStorage = new CloudinaryStorage({
   cloudinary,
   params: {
-    folder:          'dkfitt/ejercicios',
+    folder:          `${CLOUDINARY_FOLDER_PREFIX}/ejercicios`,
     allowed_formats: ALLOWED_FORMATS,
     transformation:  [{ width: 800, height: 600, crop: 'limit', quality: 'auto' }],
   } as object,
@@ -58,7 +58,7 @@ const intakeStorage = new CloudinaryStorage({
   params: {
     // Por defecto subimos a carpeta temporal. Al confirmar el consumo, se
     // moverá la imagen a la carpeta permanente.
-    folder:          'dkfitt/consumo_adicional/temp',
+    folder:          CLOUDINARY_INTAKE_TEMP_FOLDER,
     allowed_formats: ALLOWED_FORMATS,
     transformation:  [{ width: 1200, height: 1200, crop: 'limit', quality: 'auto' }],
   } as object,

@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "lint": "eslint src --ext .ts --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/**/*.test.ts"
+    "seed:dev": "node --env-file=.env scripts/seed-dev.ts",
+    "test": "node --test src/**/*.test.ts scripts/*.test.ts"
   },
   "engines": {
     "node": ">=18.0.0"
