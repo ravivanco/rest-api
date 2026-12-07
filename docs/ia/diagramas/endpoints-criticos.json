@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "dk-fitt-api: endpoints críticos que llama dk-fitt-mobile",
+    "output": "docs/ia/diagramas/endpoints-criticos.html",
+    "quality_profile": "showcase",
+    "locale": "es",
+    "repository": { "url": "https://github.com/ravivanco/rest-api", "provider": "github", "revision": "6741ece945b5d4a406853b7de3944396f2fc4910" }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "app", "type": "frontend", "label": "dk-fitt-mobile", "sublabel": "axios, timeout 15 s" },
+    { "id": "render", "type": "cloud", "label": "Render free", "sublabel": "se duerme sin tráfico", "tag": "arranque en frío",
+      "sources": [{ "path": "render.yaml", "line": 19, "label": "plan: free" }] },
+    { "id": "limiter", "type": "security", "label": "globalLimiter", "sublabel": "200 req / 15 min por IP",
+      "sources": [{ "path": "src/app.ts", "line": 103, "label": "app.use(globalLimiter)" }, { "path": "src/config/env.ts", "line": 41, "label": "RATE_LIMIT_MAX 200" }] },
+    { "id": "plans", "type": "backend", "label": "GET /nutrition-plans/me/active", "sublabel": "mi-plan, 2 veces al abrir", "tag": "P0 N+1 + INSERT",
+      "sources": [{ "path": "src/modules/nutrition-plans/routes/nutrition-plans.routes.ts", "line": 70, "end_line": 75 }, { "path": "src/modules/nutrition-plans/repository/nutrition-plans.repository.ts", "line": 477, "end_line": 493, "label": "Promise.all anidado" }, { "path": "src/modules/nutrition-plans/service/nutrition-plans.service.ts", "line": 225, "end_line": 236, "label": "ensureDailyExercisesExist" }] },
+    { "id": "dash", "type": "backend", "label": "GET /calorie-control/dashboard", "sublabel": "1 por día del plan", "tag": "6-9 queries + INSERT",
+      "sources": [{ "path": "src/modules/calorie-control/routes/calorie-control.routes.ts", "line": 47, "end_line": 52 }, { "path": "src/modules/calorie-control/service/calorie-control.service.ts", "line": 13, "end_line": 60, "label": "findOrCreateByDate" }] },
+    { "id": "meal", "type": "backend", "label": "/meal-tracking", "sublabel": "GET today · POST marcar comida", "tag": "8-11 queries",
+      "sources": [{ "path": "src/modules/meal-tracking/routes/meal-tracking.routes.ts", "line": 50, "end_line": 55 }, { "path": "src/modules/meal-tracking/routes/meal-tracking.routes.ts", "line": 102, "end_line": 108 }] },
+    { "id": "exer", "type": "backend", "label": "GET /exercise-tracking/today", "sublabel": "mi-plan pestaña Ejercicios", "tag": "INSERT en GET",
+      "sources": [{ "path": "src/modules/exercise-tracking/routes/exercise-tracking.routes.ts", "line": 27, "end_line": 32 }] },
+    { "id": "light", "type": "backend", "label": "Lecturas simples", "sublabel": "historial, peso, citas, perfil",
+      "sources": [{ "path": "src/modules/clinical-evaluations/routes/clinical-evaluations.routes.ts", "line": 94, "end_line": 99 }, { "path": "src/modules/weight-records/routes/weight-records.routes.ts", "line": 95, "end_line": 100 }, { "path": "src/modules/appointments/routes/appointments.routes.ts", "line": 53, "end_line": 58 }] },
+    { "id": "pool", "type": "database", "label": "pg Pool", "sublabel": "max 20, espera 2 s",
+      "sources": [{ "path": "src/database/pool.ts", "line": 19, "end_line": 29 }] },
+    { "id": "pg", "type": "database", "label": "PostgreSQL", "sublabel": "planes, control_calorico, seguimiento" }
+  ],
+  "connections": [
+    { "id": "c1", "from": "app", "to": "render", "label": "HTTPS", "variant": "emphasis" },
+    { "id": "c2", "from": "render", "to": "limiter", "label": "toda petición" },
+    { "id": "c3", "from": "limiter", "to": "plans", "label": "2× al abrir" },
+    { "id": "c4", "from": "limiter", "to": "dash", "label": "14-28× por toque" },
+    { "id": "c5", "from": "limiter", "to": "meal", "label": "marcar comida" },
+    { "id": "c6", "from": "limiter", "to": "exer" },
+    { "id": "c7", "from": "limiter", "to": "light" },
+    { "id": "c8", "from": "plans", "to": "pool", "label": "decenas de queries a la vez" },
+    { "id": "c9", "from": "dash", "to": "pool", "label": "en serie" },
+    { "id": "c10", "from": "meal", "to": "pool" },
+    { "id": "c11", "from": "exer", "to": "pool" },
+    { "id": "c12", "from": "light", "to": "pool" },
+    { "id": "c13", "from": "pool", "to": "pg", "label": "SQL" }
+  ],
+  "cards": [
+    { "dot": "rose", "title": "Por qué la app va lenta y falla", "items": ["Render free se duerme: el primer pedido tarda más que el timeout de 15 s", "Un toque en mi-plan gasta 22-30 de las 200 peticiones por IP", "me/active lanza decenas de queries a la vez contra 20 conexiones (sospecha de API-38)"] },
+    { "dot": "amber", "title": "Escrituras dentro de GET", "items": ["dashboard crea control_calorico", "me/active y exercise-tracking/today crean ejercicios_diarios"] }
+  ]
+}

@@ -2,6 +2,12 @@
 
 Entradas nuevas ARRIBA. Máximo 5 líneas. Siempre indica la persona y la IA.
 
+## 2026-12-06 - Richard (Claude Code) - Auditoría del API (solo lectura)
+- Hice: mapa de endpoints, verificación de los hallazgos de Antigravity (2 descartados: process.exit en código muerto y async sin capturar) y revisión de esfuerzo por Codex. Sin cambios de código ni de BD.
+- Archivos: rama richard/auditoria-api: docs/ia/AUDITORIA-API-2026-12-06.md, docs/ia/diagramas/endpoints-criticos.(json|html) y TABLERO.md (API-45 a API-56).
+- Estado: esperando la aprobación de Richard. Culpa del backend: Render free, me/active con N+1 (sospecha de API-38), límite de 200 por IP y GET que escriben. Además 4 fallos de seguridad (API-47).
+- Sigue: Richard decide API-46 y ejecuta el plan de pruebas (solo SELECT/EXPLAIN); luego API-47 → API-45 → API-50 → API-52.
+
 ## 2026-12-03 21:59 - Richard (Claude Code) - API-37
 - Hice: "hoy" se calcula con la hora de Ecuador (hoyEcuador/ayerEcuador) y los CURRENT_DATE de SQL usan America/Guayaquil. Pruebas para 21:00, 23:59, 00:00 y cambio de año.
 - Archivos: src/utils/fecha-ecuador(.test).ts, date-validator.ts, package.json (npm test) y 17 archivos de módulos (tracking, plans, calorie-control, weight, dashboard, adherence, alerts...).
