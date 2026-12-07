@@ -135,7 +135,10 @@ additionalIntakeRouter.post(
  *             calorias_estimadas: 750
  *     responses:
  *       200:
- *         description: Calorías sumadas al balance. Incluye ejercicios si hay exceso.
+ *         description: >-
+ *           Confirma el consumo y suma sus calorías al balance. Si el consumo ya
+ *           estaba confirmado, devuelve el estado actual sin volver a sumar.
+ *           Incluye ejercicios si hay exceso.
  *         content:
  *           application/json:
  *             example:
@@ -156,8 +159,6 @@ additionalIntakeRouter.post(
  *                 ejercicios_compensatorios: null
  *       404:
  *         description: Consumo no encontrado
- *       422:
- *         description: El consumo ya fue confirmado o es de un día anterior
  */
 additionalIntakeRouter.patch(
   '/:id/confirm',

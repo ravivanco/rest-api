@@ -11,6 +11,7 @@ import {
 import { NotFoundError, BusinessRuleError, ForbiddenError } from '@errors/AppError';
 import { pool } from '@database/pool';
 import { formatDate } from '@utils/format-date';
+import { ADVISORY_LOCKS } from '../../../database/advisory-locks';
 
 export const additionalIntakeService = {
 
@@ -245,10 +246,10 @@ export const additionalIntakeService = {
       fecha = formatDate(fecha_dia);
       nuevaConfirmacion = !consumo.confirmado;
       if (nuevaConfirmacion) {
-        // Serializa también confirmaciones de consumos distintos del mismo día.
+        // Serializa confirmaciones nuevas del mismo paciente, incluso de fechas distintas.
         await client.query(
-          "SELECT pg_advisory_xact_lock($1::int, $2::date - DATE '2000-01-01')",
-          [perfilId, fecha],
+          'SELECT pg_advisory_xact_lock($1, $2)',
+          [ADVISORY_LOCKS.CONFIRM_CONSUMO_ADICIONAL, perfilId],
         );
 
         // shortcut: si falla la transacción tras el rename, la imagen queda en
